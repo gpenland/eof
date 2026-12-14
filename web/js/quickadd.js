@@ -1,4 +1,4 @@
-// Natural-language quick add: "Quiz 4 fri #cs2110 !" → { title: "Quiz 4", due: Fri, tags: [cs2110], starred }
+// Natural-language quick add: "Quiz 4 fri #cs2110 ! (ch. 5–7)" → { title: "Quiz 4", due: Fri, tags: [cs2110], starred, notes: "ch. 5–7" }
 // Every recognized token becomes a chip in the composer; clicking its × keeps the words literal.
 
 import { addDays, iso, today } from './util.js';
@@ -55,7 +55,18 @@ function monthDay(t, mon, day, year) {
 export function parse(text, ignored = new Set()) {
   const t = today();
   let rest = ` ${text} `;
-  const out = { title: '', due: null, repeat: null, tags: [], starred: false, chips: [] };
+  const out = { title: '', due: null, repeat: null, tags: [], starred: false, notes: null, chips: [] };
+
+  // Details: "(…)" goes to the task's notes, taken first so dates and tags inside stay as written.
+  const notes = [];
+  rest = rest.replace(/\(([^()]*)\)/g, (all, inner) => {
+    const n = inner.replace(/\s+/g, ' ').trim();
+    if (!n || ignored.has(all)) return all;
+    notes.push(n);
+    out.chips.push({ kind: 'notes', label: n.length > 40 ? n.slice(0, 39) + '…' : n, token: all });
+    return ' ';
+  });
+  if (notes.length) out.notes = notes.join('\n');
 
   // Tags: #word
   rest = rest.replace(/(^|\s)#([\p{L}\p{N}_-]+)/gu, (all, sp, tag) => {

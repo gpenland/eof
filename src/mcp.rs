@@ -381,7 +381,7 @@ pub(crate) fn tool_list() -> Vec<Value> {
             "starred": { "type": "boolean" },
             "list_id": { "type": "string", "description": "Defaults to the first list" },
         }), &["title"], false, false),
-        tool("quick_add", "Quick add task", "Add a task from one natural sentence, parsed exactly like the user's own composer: dates ('fri', 'tomorrow', 'next week', 'in 3 days', 'dec 5', '12/5'), repeats ('every monday', 'daily'), '#tags' and a trailing '!' to star. E.g. \"Quiz 4 fri #cs2110 !\". Prefer create_task when you already have structured fields.", json!({
+        tool("quick_add", "Quick add task", "Add a task from one natural sentence, parsed exactly like the user's own composer: dates ('fri', 'tomorrow', 'next week', 'in 3 days', 'dec 5', '12/5'), repeats ('every monday', 'daily'), '#tags', a trailing '!' to star and '(…)' for details. E.g. \"Quiz 4 fri #cs2110 ! (ch. 5-7)\". Prefer create_task when you already have structured fields.", json!({
             "text": { "type": "string" },
             "list_id": { "type": "string", "description": "Defaults to the first list" },
         }), &["text"], false, false),

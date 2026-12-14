@@ -199,7 +199,7 @@ function showHelp() {
     const row = (k, d) => [h('span', k.split(' ').map((x) => h('kbd', x)), ' '), h('span', d)];
     box.append(h('h2', 'Keyboard'), h('div.help-grid',
       row('⌘ K', 'Search & commands'), row('1 2 3', 'Tasks · Countdown · News'),
-      row('n', 'New task / new date'), row('j k', 'Move between tasks'), row('x', 'Complete task'),
+      row('n', 'New task / new date'), row('f', 'Search this list'), row('j k', 'Move between tasks'), row('x', 'Complete task'),
       row('Enter', 'Open task'), row('s', 'Star task'), row('⌥ ↑ ⌥ ↓', 'Reorder (My order)'),
       row('← →', 'Previous / next edition'), row('?', 'This help')),
       h('div.actions', h('button.btn', { onclick: close }, 'Done')));
