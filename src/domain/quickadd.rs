@@ -1,4 +1,4 @@
-//! Natural-language quick add, server side: "Quiz 4 fri #cs2110 !" → title, due, tags, star.
+//! Natural-language quick add, server side: "Quiz 4 fri #cs2110 ! (ch. 5–7)" → title, due, tags, star, notes.
 //!
 //! A port of `web/js/quickadd.js` (which runs live in the composer to draw chips) so callers that
 //! only have a sentence — an iOS Shortcut, Siri, an MCP client — get the same understanding.
@@ -17,6 +17,8 @@ pub struct Parsed {
     pub repeat: Option<&'static str>,
     pub tags: Vec<String>,
     pub starred: bool,
+    /// Text written in parentheses, one line per group.
+    pub notes: Option<String>,
 }
 
 enum Hit {
@@ -102,12 +104,26 @@ static RULES: LazyLock<Vec<(Regex, RuleFn)>> = LazyLock::new(|| {
     ]
 });
 
+static PAREN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\(([^()]*)\)").unwrap());
 static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(^|\s)#([\p{L}\p{N}_-]+)").unwrap());
 static STAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(^|\s)!{1,3}\s").unwrap());
 
 pub fn parse(text: &str, today: NaiveDate) -> Parsed {
     let mut out = Parsed::default();
-    let rest = format!(" {text} ");
+    // Details first, so dates and tags written inside parentheses stay as written.
+    let mut notes = Vec::new();
+    let padded = format!(" {text} ");
+    let rest = PAREN.replace_all(&padded, |c: &Captures| {
+        let n = c[1].split_whitespace().collect::<Vec<_>>().join(" ");
+        if n.is_empty() {
+            return c[0].to_string();
+        }
+        notes.push(n);
+        " ".to_string()
+    });
+    if !notes.is_empty() {
+        out.notes = Some(notes.join("\n"));
+    }
     let mut rest = TAG
         .replace_all(&rest, |c: &Captures| {
             let tag = c[2].to_lowercase();
@@ -166,7 +182,7 @@ mod tests {
     #[test]
     fn weekday_tag_star() {
         let p = parse("Quiz 4 fri #cs2110 !", t());
-        assert_eq!(p, Parsed { title: "Quiz 4".into(), due: d(11, 20), repeat: None, tags: vec!["cs2110".into()], starred: true });
+        assert_eq!(p, Parsed { title: "Quiz 4".into(), due: d(11, 20), repeat: None, tags: vec!["cs2110".into()], starred: true, notes: None });
     }
 
     #[test]
@@ -202,5 +218,17 @@ mod tests {
         assert_eq!(p.title, "Read Night Football recap");
         assert_eq!(parse("buy milk", t()), Parsed { title: "buy milk".into(), ..Default::default() });
         assert!(!parse("Wow! nice", t()).starred);
+    }
+
+    #[test]
+    fn parentheses_become_notes() {
+        let p = parse("Call dentist (ask about the crown, mention fri pain) tomorrow #health", t());
+        assert_eq!(p.title, "Call dentist");
+        assert_eq!(p.notes.as_deref(), Some("ask about the crown, mention fri pain"));
+        assert_eq!(p.due, d(11, 18));
+        assert_eq!(p.tags, vec!["health".to_string()]);
+        assert_eq!(parse("a (one) b (two)", t()).notes.as_deref(), Some("one\ntwo"));
+        let p = parse("empty () parens", t());
+        assert_eq!((p.title.as_str(), p.notes), ("empty () parens", None));
     }
 }

@@ -242,6 +242,21 @@ textarea.input { resize: none; line-height: 1.5; }
 .ribbon .day.drop .dn, .ribbon .day.drop .wd { color: var(--accent-ink); }
 @media (max-width: 760px) { .ribbon { grid-template-columns: repeat(8, 1fr); } .ribbon .day:nth-child(n+9) { display: none; } }
 
+.searchbar {
+  display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 6px 0 11px; margin-bottom: 10px;
+  border-radius: 10px; background: var(--sunk); border: 1px solid transparent; color: var(--ink-3); transition: border-color .15s, background .15s;
+}
+.searchbar:focus-within { background: var(--surface); border-color: var(--line-2); }
+.searchbar > .icon { width: 16px; height: 16px; flex: none; }
+.searchbar input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: none; font-size: 14px; color: var(--ink); }
+.searchbar input::placeholder { color: var(--ink-3); }
+.searchbar input::-webkit-search-cancel-button { display: none; }
+.searchbar .clear { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: var(--ink-3); }
+.searchbar .clear:hover { background: var(--line); color: var(--ink); }
+.searchbar .clear[hidden] { display: none; }
+.searchbar .clear .icon { width: 14px; height: 14px; }
+@media (max-width: 760px) { .searchbar input { font-size: 16px; } }
+
 .tagbar { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-bottom: 10px; }
 .tagbar button { flex: none; height: 28px; padding: 0 11px; border-radius: 99px; font-size: 13px; color: var(--ink-2); border: 1px solid var(--line); }
 .tagbar button:hover { border-color: var(--line-2); color: var(--ink); }

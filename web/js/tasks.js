@@ -20,7 +20,7 @@ export function mount(root) {
   S = {
     root, listId, lists,
     sort: store.get('sort', 'date'),
-    tag: null, day: null,
+    tag: null, day: null, q: '',
     open: [], done: [],
     tags: [],
     showDone: false, openId: null, focusId: null,
@@ -29,13 +29,14 @@ export function mount(root) {
   S.el = {
     head: h('div.page-head'),
     composer: buildComposer(),
+    search: buildSearch(),
     toolbar: h('div.toolbar'),
     ribbon: h('div.ribbon', { 'aria-label': 'Next two weeks' }),
     tagbar: h('div.tagbar'),
     list: h('div', { role: 'list' }),
     done: h('div'),
   };
-  root.append(h('div.tasks', S.el.head, S.el.composer, S.el.ribbon, S.el.tagbar, S.el.list, S.el.done));
+  root.append(h('div.tasks', S.el.head, S.el.composer, S.el.ribbon, S.el.search, S.el.tagbar, S.el.list, S.el.done));
   renderHead();
   load();
   const onDoc = (e) => {
@@ -104,6 +105,7 @@ function listMenu(anchor) {
 
 function switchList(id) {
   S.listId = id; store.set('list', id); S.tag = null; S.day = null; S.openId = null;
+  S.el.search.clear();
   load();
 }
 
@@ -139,7 +141,7 @@ function buildComposer() {
   const input = h('input', { placeholder: 'Add a task', 'aria-label': 'Add a task', autocomplete: 'off', enterKeyHint: 'done' });
   const chips = h('div.chips', { 'aria-live': 'polite' });
   const box = h('div.composer', h('div.row', icon('plus', 'plus'), input), chips);
-  const hints = ['Add a task', 'Try “Quiz 4 fri #cs2110”', 'Try “Notebook every weekday !”', 'Try “Apply UNG mar 17 2027”'];
+  const hints = ['Add a task', 'Try “Quiz 4 fri #cs2110”', 'Try “Notebook every weekday !”', 'Try “Apply UNG mar 17 2027”', 'Try “Call dentist tmrw (ask about crown)”'];
   let hi = 0;
   input.addEventListener('focus', () => { input.placeholder = hints[(hi = (hi % (hints.length - 1)) + 1)]; });
   input.addEventListener('blur', () => { input.placeholder = hints[0]; });
@@ -148,10 +150,11 @@ function buildComposer() {
     if (!input.value.trim()) S.ignored.clear();
     const p = parse(input.value, S.ignored);
     fill(chips, ...p.chips.map((c) => h('span.pchip', { class: c.kind },
-      icon({ due: 'cal', repeat: 'repeat', tag: 'tag', star: 'star' }[c.kind]),
+      icon({ due: 'cal', repeat: 'repeat', tag: 'tag', star: 'star', notes: 'list' }[c.kind]),
       c.kind === 'due' ? relDay(p.due) : c.label,
       h('button', { 'aria-label': `Don't treat “${c.token}” as ${c.kind}`, title: 'Keep as text', onmousedown: (e) => e.preventDefault(),
         onclick: () => { S.ignored.add(c.token); update(); input.focus(); } }, icon('x')))));
+    p.chips.forEach((c, i) => { if (c.kind === 'notes') chips.children[i].title = c.token.slice(1, -1).trim(); });
     return p;
   };
   // "#cs" at the caret → suggest existing tags; accepting rewrites the token to "#cs2110 ".
@@ -180,7 +183,7 @@ function buildComposer() {
     // In "date" view with a day selected in the ribbon, new tasks land on that day.
     const due = p.due ?? (S.day || null);
     try {
-      const t = await post('/api/tasks', { list_id: S.listId, title: p.title, due, tags: p.tags, starred: p.starred, repeat: p.repeat });
+      const t = await post('/api/tasks', { list_id: S.listId, title: p.title, notes: p.notes, due, tags: p.tags, starred: p.starred, repeat: p.repeat });
       S.open.unshift(t);
       renderAll();
       flash(t.id);
@@ -194,7 +197,7 @@ export async function quickAdd(text) {
   const p = parse(text);
   if (!p.title) return;
   try {
-    const t = await post('/api/tasks', { title: p.title, due: p.due, tags: p.tags, starred: p.starred, repeat: p.repeat, list_id: S?.listId });
+    const t = await post('/api/tasks', { title: p.title, notes: p.notes, due: p.due, tags: p.tags, starred: p.starred, repeat: p.repeat, list_id: S?.listId });
     toast(`Added “${t.title}”${t.due ? ` · ${relDay(t.due)}` : ''}`);
     if (S) load();
   } catch (e) { fail(e); }
@@ -205,6 +208,38 @@ function flash(id) {
     const el = $(`.task[data-id="${id}"]`, S.root);
     el?.animate([{ background: 'var(--accent-soft)' }, { background: 'transparent' }], { duration: 1100, easing: 'ease-out' });
   });
+}
+
+// ── Search ──
+// Filters this list's open and completed tasks by title, details and tags as you type (⌘K searches every list).
+
+function buildSearch() {
+  const input = h('input', { type: 'search', placeholder: 'Search this list', 'aria-label': 'Search tasks', autocomplete: 'off', enterKeyHint: 'search' });
+  const clear = h('button.clear', { 'aria-label': 'Clear search', hidden: true, onclick: () => { box.clear(); input.focus(); } }, icon('x'));
+  const box = h('div.searchbar', icon('search'), input, clear);
+  const apply = () => {
+    S.q = input.value.trim().toLowerCase();
+    clear.hidden = !input.value;
+    renderList(); renderDone();
+  };
+  input.addEventListener('input', apply);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.stopPropagation(); if (input.value) box.clear(); else input.blur(); }
+    else if (e.key === 'Enter' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const first = visibleRows()[0];
+      if (first) { input.blur(); focusRow(first.dataset.id); }
+    }
+  });
+  box.clear = () => { if (!input.value) return; input.value = ''; if (S) apply(); };
+  box.focusInput = () => { input.focus(); input.select(); };
+  return box;
+}
+
+function matches(t) {
+  if (!S.q) return true;
+  const hay = `${t.title}\n${t.notes || ''}\n${t.tags.map((g) => '#' + g).join(' ')}\n${t.countdown_title || ''}`.toLowerCase();
+  return S.q.split(/\s+/).every((w) => hay.includes(w));
 }
 
 // ── Tag suggestions ──
@@ -267,7 +302,7 @@ function tagSuggest(input, anchor, { query, exclude, pick }) {
 // ── Rendering ──
 
 function visibleOpen() {
-  let ts = S.open;
+  let ts = S.open.filter(matches);
   if (S.tag) ts = ts.filter((t) => t.tags.includes(S.tag));
   if (S.day && S.sort === 'date') ts = ts.filter((t) => t.due === S.day);
   return ts;
@@ -364,6 +399,11 @@ function renderList() {
 }
 
 function emptyState() {
+  if (S.q) {
+    const done = S.done.filter(matches).length;
+    return h('div.empty', h('div.art', '∅'), h('h3', 'No open tasks match'),
+      h('p', `${done ? `${done} completed task${done === 1 ? '' : 's'} below match. ` : ''}${S.tag || S.day ? 'Clear the tag or day filter, or press' : 'Press'} ⌘K to search every list.`));
+  }
   if (S.tag || S.day) {
     return h('div.empty', h('div.art', '∅'), h('h3', 'Nothing here'), h('p', S.day ? `No tasks on ${relDay(S.day)}. Type above to add one to that day.` : `No open tasks tagged #${S.tag}.`));
   }
@@ -374,11 +414,14 @@ function emptyState() {
 }
 
 function renderDone() {
-  const n = S.done.length;
+  const ts = S.done.filter(matches);
+  const n = ts.length;
   if (!n) { S.el.done.replaceChildren(); return; }
-  const toggle = h('button.completed-toggle', { class: S.showDone ? 'open' : '', 'aria-expanded': S.showDone, onclick: () => { S.showDone = !S.showDone; renderDone(); } },
-    icon('right'), `Completed (${n}${n >= 60 ? '+' : ''})`);
-  fill(S.el.done, toggle, S.showDone ? h('section.group', S.done.map((t) => row(t, 'done'))) : null);
+  // While searching, matching completed tasks show without a click.
+  const show = S.showDone || !!S.q;
+  const toggle = h('button.completed-toggle', { class: show ? 'open' : '', 'aria-expanded': show, onclick: () => { if (!S.q) { S.showDone = !S.showDone; renderDone(); } } },
+    icon('right'), `Completed (${n}${n >= 60 && !S.q ? '+' : ''})`);
+  fill(S.el.done, toggle, show ? h('section.group', ts.map((t) => row(t, 'done'))) : null);
 }
 
 function dueChip(t, groupKey) {
@@ -705,6 +748,7 @@ async function onKey(e) {
   const i = rows.indexOf(S.focusId);
   const t = S.open.find((x) => x.id === S.focusId);
   if (e.key === 'n' || e.key === 'c') { e.preventDefault(); S.el.composer.focusInput(); }
+  else if (e.key === 'f') { e.preventDefault(); S.el.search.focusInput(); }
   else if (e.key === 'j' || e.key === 'ArrowDown' && !e.altKey) { e.preventDefault(); if (rows.length) focusRow(rows[Math.min(i + 1, rows.length - 1)]); }
   else if (e.key === 'k' || e.key === 'ArrowUp' && !e.altKey) { e.preventDefault(); if (rows.length) focusRow(rows[Math.max(i - 1, 0)]); }
   else if (!t) return;
@@ -712,7 +756,7 @@ async function onKey(e) {
   else if (e.key === 'Enter' || e.key === 'e') { e.preventDefault(); openEditor(t.id); }
   else if (e.key === 's') { e.preventDefault(); toggleStar(t); }
   else if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); remove(t); }
-  else if (e.key === 'Escape') { S.focusId = null; S.tag = null; S.day = null; renderAll(); }
+  else if (e.key === 'Escape') { S.focusId = null; S.tag = null; S.day = null; S.el.search.clear(); renderAll(); }
   else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && S.sort === 'custom') {
     e.preventDefault();
     const order = [...S.open].sort((a, b) => a.position - b.position).map((x) => x.id);
@@ -728,6 +772,6 @@ function reveal(t) {
   if (!S) return;
   if (t.completed_at) { S.showDone = true; }
   if (t.list_id !== S.listId) { switchList(t.list_id); setTimeout(() => reveal(t), 300); return; }
-  S.tag = null; S.day = null;
+  S.tag = null; S.day = null; S.el.search.clear();
   if (!t.completed_at) openEditor(t.id); else { renderAll(); focusRow(t.id); flash(t.id); }
 }

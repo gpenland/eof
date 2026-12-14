@@ -66,7 +66,7 @@ pub async fn quick_add(st: &AppState, a: &Actor, text: &str, list_id: Option<Uui
         due: p.due,
         repeat: p.repeat.map(String::from),
         starred: Some(p.starred),
-        notes: None,
+        notes: p.notes,
     };
     create_task(st, a, input).await
 }
