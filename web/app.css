@@ -202,7 +202,8 @@ textarea.input { resize: none; line-height: 1.5; }
 }
 .composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft), var(--shadow); }
 .composer .row { display: flex; align-items: center; gap: 12px; padding: 0 14px; }
-.composer .plus { color: var(--accent); }
+.composer .plus { display: flex; color: var(--accent); padding: 8px; margin: -8px; border-radius: 8px; }
+.composer .plus:hover { background: var(--accent-soft); }
 .composer input { flex: 1; height: 52px; border: 0; outline: none; background: none; font-size: 16px; }
 .composer input::placeholder { color: var(--ink-3); }
 .composer .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 12px 44px; }

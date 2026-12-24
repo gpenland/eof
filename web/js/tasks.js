@@ -66,6 +66,8 @@ async function load() {
       get('/api/tags'),
     ]);
     if (!S) return;
+    // An editor opened while this was in flight: re-rendering would drop what's being typed.
+    if (S.openId) { S.deferred = true; return; }
     Object.assign(S, { open, done, lists, tags });
     ctx.boot.lists = lists;
     renderHead();
@@ -140,7 +142,10 @@ async function clearDone() {
 function buildComposer() {
   const input = h('input', { placeholder: 'Add a task', 'aria-label': 'Add a task', autocomplete: 'off', enterKeyHint: 'done' });
   const chips = h('div.chips', { 'aria-live': 'polite' });
-  const box = h('div.composer', h('div.row', icon('plus', 'plus'), input), chips);
+  // The plus adds what's typed and opens it in the full editor; with nothing typed it just focuses the field.
+  const more = h('button.plus', { type: 'button', 'aria-label': 'Add task and edit details', title: 'Add and edit details',
+    onmousedown: (e) => e.preventDefault(), onclick: () => { input.focus(); add(true); } }, icon('plus'));
+  const box = h('div.composer', h('div.row', more, input), chips);
   const hints = ['Add a task', 'Try “Quiz 4 fri #cs2110”', 'Try “Notebook every weekday !”', 'Try “Apply UNG mar 17 2027”', 'Try “Call dentist tmrw (ask about crown)”'];
   let hi = 0;
   input.addEventListener('focus', () => { input.placeholder = hints[(hi = (hi % (hints.length - 1)) + 1)]; });
@@ -173,10 +178,7 @@ function buildComposer() {
       update();
     },
   });
-  input.addEventListener('input', () => { update(); sug.refresh(); });
-  input.addEventListener('keydown', async (e) => {
-    if (e.key === 'Escape') { input.value = ''; update(); input.blur(); return; }
-    if (e.key !== 'Enter' || e.isComposing) return;
+  const add = async (edit) => {
     const p = update();
     if (!p.title) return;
     input.value = ''; S.ignored.clear(); update();
@@ -184,10 +186,22 @@ function buildComposer() {
     const due = p.due ?? (S.day || null);
     try {
       const t = await post('/api/tasks', { list_id: S.listId, title: p.title, notes: p.notes, due, tags: p.tags, starred: p.starred, repeat: p.repeat });
-      S.open.unshift(t);
-      renderAll();
-      flash(t.id);
+      S.open = [t, ...S.open.filter((x) => x.id !== t.id)];
+      if (edit) {
+        // Drop any filter that could hide the new row, then open it.
+        S.tag = null; S.day = null; S.el.search.clear();
+        renderAll();
+        openEditor(t.id);
+      } else {
+        renderAll();
+        flash(t.id);
+      }
     } catch (err) { fail(err); }
+  };
+  input.addEventListener('input', () => { update(); sug.refresh(); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { input.value = ''; update(); input.blur(); return; }
+    if (e.key === 'Enter' && !e.isComposing) add(false);
   });
   box.focusInput = () => input.focus();
   return box;
