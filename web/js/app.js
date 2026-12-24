@@ -20,6 +20,11 @@ const PAGES = [
   { path: '/news', label: 'News', icon: 'paper', mod: News, key: '3' },
 ];
 
+// Installed to the Home Screen, don't zoom. In a browser tab zoom stays available.
+if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
+  $('meta[name="viewport"]').content += ', maximum-scale=1, user-scalable=no';
+}
+
 applyTheme(store.get('theme', 'system'));
 export function applyTheme(t) {
   if (t === 'system') delete document.documentElement.dataset.theme;
